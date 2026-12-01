@@ -3,6 +3,10 @@
 各節はそのversion公開時点の変更記録であり、後続versionにより置換された仕様を含む。
 現行runtime契約は[`docs/00_overview.md`](https://github.com/kitepon/Spotter/blob/main/docs/00_overview.md)から辿る。
 
+## 1.9.15 — 2026-12-02
+
+- Windowsの`ssh.exe`は、stdoutがpipeだと署名が返らず止まる（fox実機で確認。fileなら0.4秒）。署名commandのstdoutもstdinと同じく一時fileで受けるようにした。ES256署名の経路だけが対象で、失敗時の扱いは変えない。
+
 ## 1.9.14 — 2026-11-28
 
 - BugHubへの実行時エラー報告の署名を、共有鍵のHMACからBugHub-ES256へ替えた。秘密鍵はBellTeamの認証仲介の中にだけあり、端末には置かない。
