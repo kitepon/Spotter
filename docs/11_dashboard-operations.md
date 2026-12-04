@@ -43,11 +43,6 @@ SPOTTER_DEVICE_ID=main-server
 SPOTTER_DEVICE_NAME=main-server
 ```
 
-device envと同じPATHを`~/.config/spotter/dashboard-hub.env`にも置く。main-serverの例:
-
-```ini
-PATH=/home/kite/.nvm/versions/node/v24.14.1/bin:/usr/local/bin:/usr/bin:/bin
-```
 
 ```sh
 systemctl --user daemon-reload
@@ -56,7 +51,7 @@ curl --fail http://127.0.0.1:53940/_spotter/health
 curl --fail http://172.18.0.1:53940/
 ```
 
-device envにも同じPATH行を置く。値は各端末で実測したnpm binを使い、別の起動経路へfallbackしない。
+unitの`ExecStart`はNodeの版を含めない。`/bin/bash -lc 'exec spotter dashboard ...'`でloginシェルのPATH（nvmならdefault alias）から`spotter`を解決し、envへ版入りの`PATH=`を置かない。Node更新後は新しい版へ`claude-spotter`を入れ直す。別の起動経路へfallbackしない。
 
 ## FOX Windows native
 

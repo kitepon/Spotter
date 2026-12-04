@@ -3,6 +3,10 @@
 各節はそのversion公開時点の変更記録であり、後続versionにより置換された仕様を含む。
 現行runtime契約は[`docs/00_overview.md`](https://github.com/kitepon/Spotter/blob/main/docs/00_overview.md)から辿る。
 
+## 1.9.16 — 2026-12-05
+
+- version managerのNode（`.../node/v<版>/bin/node`）では、Codex・Grok・Cursorのhookへ版入りのNode pathを書かず`node`と書く。Nodeを上げてもhookが追従する。Homebrewの安定symlink（`/opt/homebrew/bin/node`）の扱いは変えない。dashboardの運用文書から版入りの`PATH=`例を除いた。
+
 ## 1.9.15 — 2026-12-02
 
 - Windowsの`ssh.exe`は、stdoutがpipeだと署名が返らず止まる（fox実機で確認。fileなら0.4秒）。署名commandのstdoutもstdinと同じく一時fileで受けるようにした。ES256署名の経路だけが対象で、失敗時の扱いは変えない。

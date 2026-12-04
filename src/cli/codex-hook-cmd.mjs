@@ -560,12 +560,18 @@ export function resolveCodexHookNodePath({
       if (!exists(candidate)) continue;
       const candidateRealpath = safeRealpath(candidate, realpath);
       if (execRealpath && candidateRealpath && candidateRealpath === execRealpath) {
-        return candidate;
+        return versionedNodeDir(candidate) ? 'node' : candidate;
       }
     }
   }
 
-  return execPath;
+  return versionedNodeDir(execPath) ? 'node' : execPath;
+}
+
+// A version-manager directory (nvm/fnm/volta .../node/v24.22.1/...) dies on the next Node upgrade, so
+// the hook follows PATH instead. shortcut: only the "<manager>/node/v<N>" layout is recognised, add layouts when seen.
+function versionedNodeDir(path) {
+  return /[\\/]node[\\/]v?\d+\.\d+\.\d+[\\/]/.test(path);
 }
 
 export async function uninstallCodexHooks({ codexHome = defaultCodexHome() } = {}) {
