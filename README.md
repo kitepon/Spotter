@@ -72,7 +72,7 @@ spotter install
 On macOS with Homebrew Node, Codex and Grok hook commands use the stable
 `/opt/homebrew/bin/node` symlink when it resolves to the current Node binary,
 instead of a versioned `/opt/homebrew/Cellar/node/<version>/...` path. That keeps
-both sets of hooks working across Homebrew Node upgrades.
+both sets of hooks working across Homebrew Node upgrades. For a version-manager Node (nvm style `.../node/v<version>/bin/node`) the hooks write a bare `node` so they follow Node upgrades.
 
 Since `v0.3.0`, Spotter requires **explicit per-project install** (the earlier `postinstall` auto-registration was the leading cause of orphan daemons). `spotter install` writes hooks into the project's `.claude/settings.json`; the audit is then active only in Claude Code sessions for that project.
 When the Codex CLI is available, the same `spotter install` also registers user-level Codex native hooks. Project activation still depends on the same per-project `.spotter/marker.json`, so unrelated Codex sessions do not trigger Spotter.

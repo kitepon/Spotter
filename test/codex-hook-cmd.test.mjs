@@ -355,6 +355,18 @@ test('installCodexHooks: default node path prefers stable Homebrew symlink', asy
   assert.equal(result, stableNode);
 });
 
+test('resolveCodexHookNodePath: a version-manager node dir is not baked into the hook', () => {
+  const nvmNode = '/home/kite/.nvm/versions/node/v24.22.1/bin/node';
+  const result = resolveCodexHookNodePath({
+    env: { PATH: '/home/kite/.nvm/versions/node/v24.22.1/bin' },
+    execPath: nvmNode,
+    platform: 'linux',
+    exists: (path) => path === nvmNode,
+    realpath: (path) => path,
+  });
+  assert.equal(result, 'node');
+});
+
 test('installCodexHooks: re-run rewrites old Cellar Node hook command', async () => {
   const codexHome = await mkdtemp(join(tmpdir(), 'spotter-codex-home-node-rewrite-'));
   try {
