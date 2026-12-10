@@ -29,6 +29,8 @@
 //     internalCode?: string | null,   // failing step's own code; `code` is the projected one
 //     causeCode?: string,
 //     causeExitCode?: number,
+//     causeShimReason?: string,       // E_WINDOWS_CLI_SHIM_UNRESOLVED: step that stopped resolution
+//     causeShimFsCode?: string,       // ... and the fs error code of a failed shim read (EBUSY, EPERM, ...)
 //     runtimeErrorRegistration?: "collected" | <fixed reason such as "store_unavailable">
 //   }
 
@@ -54,6 +56,10 @@ export function failureEventFields(error) {
   const causeCode = eventCode(error?.cause?.code);
   if (causeCode !== null) fields.causeCode = causeCode;
   if (Number.isInteger(error?.cause?.exitCode)) fields.causeExitCode = error.cause.exitCode;
+  const shimReason = error?.cause?.shimReason;
+  if (typeof shimReason === 'string' && REGISTRATION_OUTCOME_PATTERN.test(shimReason)) fields.causeShimReason = shimReason;
+  const shimFsCode = eventCode(error?.cause?.shimFsCode);
+  if (shimFsCode !== null) fields.causeShimFsCode = shimFsCode;
   return fields;
 }
 

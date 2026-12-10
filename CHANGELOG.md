@@ -3,6 +3,10 @@
 各節はそのversion公開時点の変更記録であり、後続versionにより置換された仕様を含む。
 現行runtime契約は[`docs/00_overview.md`](https://github.com/kitepon/Spotter/blob/main/docs/00_overview.md)から辿る。
 
+## 1.9.17 — 2026-12-10
+
+- Windowsでcodexの起動ファイル（npm shim）を解決できず`E_WINDOWS_CLI_SHIM_UNRESOLVED`になった時、hook eventへ止まった段階（`causeShimReason`）と、shimの読取り失敗のfsコード（`causeShimFsCode`、`EBUSY`など）を固定の語で残す。fox実機で、codexが一度も動かない解決失敗が2回ずつ2束（計4件）出たが原因が記録に残らなかったため。失敗時の動作・判定・登録の扱いは変えない。
+
 ## 1.9.16 — 2026-12-05
 
 - version managerのNode（`.../node/v<版>/bin/node`）では、Codex・Grok・Cursorのhookへ版入りのNode pathを書かず`node`と書く。Nodeを上げてもhookが追従する。Homebrewの安定symlink（`/opt/homebrew/bin/node`）の扱いは変えない。dashboardの運用文書から版入りの`PATH=`例を除いた。

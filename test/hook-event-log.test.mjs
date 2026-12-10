@@ -176,6 +176,17 @@ test('failureEventFields: keeps the failing step code, its cause code and exit s
   });
 });
 
+test('failureEventFields: keeps the shim resolution reason and fs code as fixed words', () => {
+  const cause = Object.assign(new Error('x'), { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', shimReason: 'shim_read_failed', shimFsCode: 'EBUSY' });
+  const error = Object.assign(new Error('x'), { code: 'E_CODEX_CLI_SPAWN', cause });
+  assert.deepEqual(failureEventFields(error), {
+    internalCode: 'E_CODEX_CLI_SPAWN', causeCode: 'E_WINDOWS_CLI_SHIM_UNRESOLVED',
+    causeShimReason: 'shim_read_failed', causeShimFsCode: 'EBUSY',
+  });
+  const dirty = Object.assign(new Error('x'), { code: 'E_X', cause: { shimReason: 'C:\\secret path', shimFsCode: 'not a code' } });
+  assert.deepEqual(failureEventFields(dirty), { internalCode: 'E_X' });
+});
+
 test('failureEventFields: takes fixed identifiers only, never free text', () => {
   assert.deepEqual(failureEventFields(new Error('AI_SENTINEL:provider text')), { internalCode: null });
   assert.deepEqual(failureEventFields(undefined), { internalCode: null });
