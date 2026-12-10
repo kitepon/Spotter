@@ -70,6 +70,7 @@ export function buildWindowsCompatibleInvocation({
   if (platform !== 'win32' || /\.exe$/i.test(command)) {
     return { command, args };
   }
+  const diagnostics = {};
   const direct = resolveWindowsNpmShim({
     command,
     args,
@@ -77,11 +78,15 @@ export function buildWindowsCompatibleInvocation({
     processExecPath,
     fileExistsFn,
     readFileFn,
+    diagnostics,
   });
   if (direct) return direct;
   if (!allowCmdFallback) {
     const error = new Error(`Windows CLI shim could not be resolved safely: ${command}`);
     error.code = 'E_WINDOWS_CLI_SHIM_UNRESOLVED';
+    // Fixed words only: which step stopped the resolution, and the fs error code of a failed shim read.
+    error.shimReason = diagnostics.reason;
+    if (diagnostics.fsCode) error.shimFsCode = diagnostics.fsCode;
     throw error;
   }
   return {
@@ -97,7 +102,18 @@ export function resolveWindowsNpmShim({
   processExecPath = process.execPath,
   fileExistsFn = defaultFileExists,
   readFileFn = defaultReadFile,
+  diagnostics = {},
 } = {}) {
+  // Why a null result: the furthest step reached wins, so a shim that was found but unreadable is
+  // not reported as "no candidate". no_candidate (nothing on PATH) < candidate_missing < shim_read_failed
+  // < shim_entry_unparsed < entry_script_missing.
+  const STEPS = ['no_candidate', 'candidate_missing', 'shim_read_failed', 'shim_entry_unparsed', 'entry_script_missing'];
+  const reach = (reason, fsCode) => {
+    if (STEPS.indexOf(reason) <= STEPS.indexOf(diagnostics.reason)) return;
+    diagnostics.reason = reason;
+    if (fsCode) diagnostics.fsCode = fsCode; else delete diagnostics.fsCode;
+  };
+  reach('no_candidate');
   const pathValue = env?.Path ?? env?.PATH ?? env?.path ?? '';
   const hasPathSeparator = /[\\/]/.test(command);
   const candidates = [];
@@ -113,11 +129,20 @@ export function resolveWindowsNpmShim({
   }
 
   for (const candidate of candidates) {
+    reach('candidate_missing');
     if (!fileExistsFn(candidate)) continue;
     if (/\.exe$/i.test(candidate)) return { command: candidate, args };
     if (!/\.cmd$/i.test(candidate)) continue;
-    const script = npmShimEntryPath(readFileFn(candidate), win32.dirname(candidate));
-    if (!script || !fileExistsFn(script)) continue;
+    let source = '';
+    try {
+      source = readFileFn(candidate);
+    } catch (error) {
+      reach('shim_read_failed', /^[A-Z][A-Z0-9_]{0,31}$/.test(error?.code) ? error.code : undefined);
+      continue;
+    }
+    const script = npmShimEntryPath(source, win32.dirname(candidate));
+    if (!script) { reach('shim_entry_unparsed'); continue; }
+    if (!fileExistsFn(script)) { reach('entry_script_missing'); continue; }
     const bundledNode = win32.join(win32.dirname(candidate), 'node.exe');
     return {
       command: fileExistsFn(bundledNode) ? bundledNode : processExecPath,
@@ -239,8 +264,9 @@ function defaultFileExists(path) {
   try { return statSync(path).isFile(); } catch { return false; }
 }
 
+// Throws on a failed read: resolveWindowsNpmShim records the fs error code and skips the candidate.
 function defaultReadFile(path) {
-  try { return readFileSync(path, 'utf8'); } catch { return ''; }
+  return readFileSync(path, 'utf8');
 }
 
 

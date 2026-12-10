@@ -76,6 +76,35 @@ test('buildWindowsCompatibleInvocation: npm cmd shimをNode entrypointへ安全�
   assert.equal(invocation.args.includes('cmd.exe'), false);
 });
 
+test('buildWindowsCompatibleInvocation: 未解決の理由を固定語で残す（shim読取り失敗のfsコード、entry欠落、PATHに無い）', () => {
+  const shim = 'C:\\npm\\codex.cmd';
+  const script = 'C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js';
+  const entry = '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n';
+  const run = (files, readFileFn, env = { Path: 'C:\\npm' }) => {
+    try {
+      buildWindowsCompatibleInvocation({
+        command: 'codex', args: [], platform: 'win32', env, allowCmdFallback: false,
+        fileExistsFn: (path) => files.has(path.toLowerCase()), readFileFn,
+      });
+    } catch (error) {
+      return { code: error.code, reason: error.shimReason, fsCode: error.shimFsCode };
+    }
+    return null;
+  };
+  const busy = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  assert.deepEqual(run(new Set([shim.toLowerCase()]), busy),
+    { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', reason: 'shim_read_failed', fsCode: 'EBUSY' });
+  assert.deepEqual(run(new Set([shim.toLowerCase()]), () => 'custom %*'),
+    { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', reason: 'shim_entry_unparsed', fsCode: undefined });
+  assert.deepEqual(run(new Set([shim.toLowerCase()]), () => entry),
+    { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', reason: 'entry_script_missing', fsCode: undefined });
+  assert.deepEqual(run(new Set(), () => entry),
+    { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', reason: 'candidate_missing', fsCode: undefined });
+  assert.deepEqual(run(new Set(), () => entry, { Path: '' }),
+    { code: 'E_WINDOWS_CLI_SHIM_UNRESOLVED', reason: 'no_candidate', fsCode: undefined });
+  assert.equal(run(new Set([shim.toLowerCase(), script.toLowerCase()]), () => entry), null);
+});
+
 test('npmShimEntryPath: npm生成形式以外とpath traversalを拒否する', () => {
   assert.equal(npmShimEntryPath('custom.cmd %*', 'C:\\npm'), null);
   assert.equal(npmShimEntryPath('"%dp0%\\node_modules\\..\\evil.js" %*', 'C:\\npm'), null);

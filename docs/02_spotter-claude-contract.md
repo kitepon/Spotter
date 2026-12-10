@@ -150,8 +150,10 @@ ordinary exit — the tree counts as ended and the audit stays a timeout. Withou
 descendant still holds a pipe, the result remains `E_CODEX_CLI_TERMINATION`. `close` does not show that a descendant
 holding no pipe has ended.
 Codex and Grok failure Hook events keep the projected `code` and add `internalCode`, the failing step's own
-code, plus `causeCode` and `causeExitCode` when the failure has them. These are fixed identifiers and an exit
-status; error messages and provider output are not recorded. Hook output and stderr still carry only the
+code, plus `causeCode` and `causeExitCode` when the failure has them. When a Windows CLI shim cannot be resolved
+(`E_WINDOWS_CLI_SHIM_UNRESOLVED`) they also carry `causeShimReason` (the step that stopped it: `no_candidate`,
+`candidate_missing`, `shim_read_failed`, `shim_entry_unparsed`, `entry_script_missing`) and, for a failed shim read,
+`causeShimFsCode` (such as `EBUSY`). These are fixed identifiers and an exit status; error messages and provider output are not recorded. Hook output and stderr still carry only the
 projected fixed text.
 Short `Stop` final responses with
 no used tools are skipped to avoid duplicate post-answer latency.
