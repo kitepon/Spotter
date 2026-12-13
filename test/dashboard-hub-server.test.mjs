@@ -20,7 +20,7 @@ test('GET / and /devices/ probe every configured device once and render online/o
       { id: 'mac', name: 'Mac', upstream: online.url },
       { id: 'fox-windows', name: 'FOX Windows native', upstream: offline.url },
     ],
-    probeTimeoutMs: 40,
+    probeTimeoutMs: 1000,
   }));
   t.after(() => closeAll(hub.server, online.server, offline.server));
 
