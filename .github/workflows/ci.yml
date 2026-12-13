@@ -79,7 +79,7 @@ jobs:
           git -C "${{ runner.temp }}/testgate" checkout -q FETCH_HEAD
           node "${{ runner.temp }}/testgate/bin/testgate.mjs" run \
             --base "origin/${{ github.base_ref }}" \
-            -- node --test test/
+            -- node --test 'test/*.test.mjs'
           tail -n 1 "${XDG_STATE_HOME:-$HOME/.local/state}/testgate/log.jsonl" || true
 
   # main への push だけ、どの PR にも属さず main へ全反映済みのリモートブランチを消す。PR ジョブは contents: read のまま。

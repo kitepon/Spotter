@@ -104,7 +104,7 @@ function withRepository(body) {
 function runRecorded(repo, args, { cwd = repo.repository, callerEnv = {} } = {}) {
   const result = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(repo.base, 'preload.mjs')).href, repo.runner, ...args], {
     cwd,
-    env: { ...process.env, ...callerEnv, SPOTTER_TEST_CALL_LOG: repo.log },
+    env: { ...process.env, TESTGATE_FULL: '1', ...callerEnv, SPOTTER_TEST_CALL_LOG: repo.log },
     encoding: 'utf8',
   });
   const calls = existsSync(repo.log)

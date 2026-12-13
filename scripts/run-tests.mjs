@@ -1,5 +1,5 @@
 // self-hosted runnerでも、実運用の認証・設定・状態をテストへ持ち込まない。
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,15 @@ function checkedArguments(argumentsGiven) {
   return checked;
 }
 
-const testArguments = checkedArguments(process.argv.slice(2));
+// 既定（引数なし）は testgate の差分連動。--full か TESTGATE_FULL=1、試験ファイルの明示、testgate が無い環境では全試験へ戻る。
+const full = process.env.TESTGATE_FULL === '1' || process.argv.includes('--full');
+const testArguments = checkedArguments(process.argv.slice(2).filter((argument) => argument !== '--full'));
+const TESTGATE = process.env.TESTGATE_BIN || '/srv/bellteam/shared/tools/testgate/current/bin/testgate.mjs';
+const useGate = !full && testArguments.length === 0 && existsSync(TESTGATE);
+// shortcut: testgate は `node --test` しか試験コマンドと認識しない。認識が広がったら全試験側と同じ入口へ統一する。
+const command = useGate
+  ? [TESTGATE, 'run', '--base', process.env.TESTGATE_BASE || 'origin/main', '--', process.execPath, '--test', 'test/*.test.mjs']
+  : ['--test', ...testArguments];
 
 // 試験へ渡す環境は、この一覧の名前だけで作る。呼び手の環境をそのまま渡さない。
 // 鍵やトークン、ハーネスやほかの道具の設定・状態の置き場（CODEX_HOME、GROK_HOME、XDG_CONFIG_HOME、
@@ -109,7 +117,7 @@ try {
   }
 
   // 引数なしの時にnodeが試験を探す起点。呼び手がどこに居ても、このリポジトリに固定する。
-  const result = spawnSync(process.execPath, ['--test', ...testArguments], { cwd: repositoryRoot, env, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, command, { cwd: repositoryRoot, env, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.signal) console.error(`テストがsignal ${result.signal}で終了しました`);
   process.exitCode = result.status ?? 1;

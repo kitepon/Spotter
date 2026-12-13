@@ -10,8 +10,8 @@
     ".": "./src/index.mjs"
   },
   "scripts": {
-    "test": "node scripts/test.mjs",
-    "test:full": "node scripts/run-tests.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "test:full": "node scripts/run-tests.mjs --full",
     "verify:docs": "node scripts/verify-docs.mjs && node scripts/verify-packed-markdown.mjs && node scripts/run-tests.mjs test/ci-contract.test.mjs test/markdown-link-targets.test.mjs",
     "verify:release-commit": "node scripts/verify-release-commit.mjs",
     "prepublishOnly": "npm run verify:docs && npm run verify:release-commit && npm run test:full",
