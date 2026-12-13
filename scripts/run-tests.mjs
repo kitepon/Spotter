@@ -1,5 +1,6 @@
 // self-hosted runnerでも、実運用の認証・設定・状態をテストへ持ち込まない。
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +90,10 @@ const PASSED_THROUGH = new Set([
 // 本物のハーネスの代わりにPATHの先頭へ置く名前。呼ばれても何も起動せず、127で返す。
 const HARNESS_NAMES = ['claude', 'codex', 'grok', 'cursor-agent', 'cursor'];
 
+// testgate の記録は一時 home と一緒に消してはいけない（PR 作成ゲートが読む）。HOME を差し替える前に、呼び手の置き場を決めて渡す。
+const testgateLog = process.env.TESTGATE_LOG
+  || join(process.env.XDG_STATE_HOME || join(process.env.HOME || homedir(), '.local', 'state'), 'testgate', 'log.jsonl');
+
 const home = mkdtempSync(join(shortTemporaryRoot(), 's'));
 try {
   const harnessDirectory = join(home, 'harness');
@@ -108,6 +113,7 @@ try {
   }
   const pathName = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
   env[pathName] = [harnessDirectory, env[pathName]].filter(Boolean).join(delimiter);
+  env.TESTGATE_LOG = testgateLog;
   env.HOME = home;
   env.USERPROFILE = home;
   if (process.platform === 'win32') {

@@ -257,7 +257,7 @@ function operationalDummies(directory) {
   };
 }
 const ALLOWED_NAMES = new Set([
-  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS', 'HOME', 'USERPROFILE',
+  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS', 'HOME', 'USERPROFILE', 'TESTGATE_LOG',
   'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'TEMP', 'TMP', 'OS',
   'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS',
   'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA', 'COMMONPROGRAMFILES', 'APPDATA', 'LOCALAPPDATA',
@@ -295,7 +295,7 @@ test('引数なしで起こすと、呼び手が外のフォルダに居ても�
 }));
 
 // 呼び手の環境にダミーの鍵・置き場と「本物の役」のハーネスを置き、試験の中から見える物を書き出させる。
-function runProbe(body) {
+function runProbe(body, extraEnv = () => ({})) {
   return withRepository((repo) => {
     // 呼び手の席の「本物」の役。呼ばれたら印を書く。試験からは届かないはず。
     const realBin = path.join(repo.base, 'real-bin');
@@ -321,7 +321,12 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { mkdirSync, appendFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 test('probe', () => {
+  // testgate と同じく、記録は TESTGATE_LOG へ書く。
+  mkdirSync(dirname(process.env.TESTGATE_LOG), { recursive: true });
+  appendFileSync(process.env.TESTGATE_LOG, '{"event":"run"}\\n');
   const harness = Object.fromEntries(${JSON.stringify(HARNESS_NAMES)}.map((name) => {
     const result = spawnSync(name, ['--version'], { shell: true, encoding: 'utf8' });
     return [name, { status: result.status, stderr: result.stderr.trim() }];
@@ -331,6 +336,10 @@ test('probe', () => {
 `);
     const callerHome = path.join(repo.base, 'caller', 'home');
     const callerEnv = { ...process.env, ...dummies, HOME: callerHome, USERPROFILE: callerHome };
+    // 外側の記録先指定が試験を左右しないよう、一度消してから呼び出しごとの指定だけを足す。
+    delete callerEnv.TESTGATE_LOG;
+    delete callerEnv.XDG_STATE_HOME;
+    Object.assign(callerEnv, extraEnv(repo));
     callerEnv[pathName(callerEnv)] = [realBin, callerEnv[pathName(callerEnv)]].join(path.delimiter);
     runReal(repo, ['test/probe.test.mjs'], { callerEnv });
     return body({ seen: JSON.parse(readFileSync(out, 'utf8')), dummies, repo, callerHome, realHarnessCalled: existsSync(called) });
@@ -342,13 +351,36 @@ test('試験のprocessには、呼び手の鍵・トークン・設定や状態�
   assert.deepEqual(Object.keys(seen.env).filter((name) => !ALLOWED_NAMES.has(name.toUpperCase()) && !added.has(name)), []);
   for (const name of Object.keys(dummies)) assert.equal(seen.env[name], undefined, `${name} が試験へ届いた`);
   // 値としても届いていない。呼び手のPATHは引き継ぐので、そこだけ除いて見る。
-  const { [pathName(seen.env)]: ignored, ...rest } = seen.env;
+  // TESTGATE_LOG は呼び手の置き場を指すのが仕様（testgate の記録を残すため）。ここでは見ない。
+  const { [pathName(seen.env)]: ignored, TESTGATE_LOG: keptLog, ...rest } = seen.env;
   assert.ok(!JSON.stringify(rest).includes(JSON.stringify(path.join(repo.base, 'caller')).slice(1, -1)), '呼び手の置き場が試験の環境に残っている');
   assert.notEqual(seen.env.HOME, callerHome);
   assert.equal(seen.homedir, seen.env.HOME);
   assert.equal(existsSync(seen.env.HOME), false, '一時homeは試験の後に消える');
   assert.equal(realpathSync(seen.cwd), repo.repository);
 }));
+
+test('testgate の記録先は、一時 home を消した後も残る場所へ固定される（TESTGATE_LOG 指定あり）', () => {
+  const explicit = (repo) => path.join(repo.base, 'caller', 'explicit', 'log.jsonl');
+  runProbe(({ seen, repo }) => {
+    assert.equal(seen.env.TESTGATE_LOG, explicit(repo));
+    assert.equal(existsSync(seen.env.HOME), false);
+    assert.equal(readFileSync(explicit(repo), 'utf8'), '{"event":"run"}\n', '記録が一時 home の掃除を越えて残る');
+  }, (repo) => ({ TESTGATE_LOG: explicit(repo) }));
+});
+
+test('testgate の記録先は、呼び手の本当の XDG_STATE_HOME / HOME から決まる', () => {
+  runProbe(({ seen, repo }) => {
+    const expected = path.join(repo.base, 'caller', 'state', 'testgate', 'log.jsonl');
+    assert.equal(seen.env.TESTGATE_LOG, expected);
+    assert.equal(readFileSync(expected, 'utf8'), '{"event":"run"}\n');
+  }, (repo) => ({ XDG_STATE_HOME: path.join(repo.base, 'caller', 'state') }));
+  runProbe(({ seen, callerHome }) => {
+    const expected = path.join(callerHome, '.local', 'state', 'testgate', 'log.jsonl');
+    assert.equal(seen.env.TESTGATE_LOG, expected);
+    assert.equal(readFileSync(expected, 'utf8'), '{"event":"run"}\n');
+  });
+});
 
 test('試験からハーネスの名前で呼ぶと、本物ではなく127で返す偽物に当たる', () => runProbe(({ seen, realHarnessCalled }) => {
   for (const [name, result] of Object.entries(seen.harness)) {
