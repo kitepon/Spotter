@@ -29,6 +29,7 @@ permissions:
 jobs:
   classify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       product_change: ${{ steps.changes.outputs.product_change }}
     steps:
@@ -62,7 +63,7 @@ jobs:
               non_markdown=false
               while IFS= read -r -d '' file; do
                 found=true
-                if [[ "$file" != *.md ]]; then
+                if [[ ! "$file" =~ \.(md|txt|png|jpe?g|gif|svg|webp)$ && "$file" != LICENSE ]]; then
                   non_markdown=true
                   break
                 fi
