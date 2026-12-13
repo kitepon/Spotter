@@ -51,6 +51,14 @@ fs.mkdtempSync = (...args) => {
   fs.mkdirSync(directory);
   return directory;
 };
+// Node 22.13 の rmSync は fs.readdirSync を引き直す。差し替え中でも本物で消せるよう、rmSync の間だけ戻す。
+const realReaddirSync = fs.readdirSync;
+const realRmSync = fs.rmSync;
+fs.rmSync = (...args) => {
+  const stubbed = fs.readdirSync;
+  fs.readdirSync = realReaddirSync;
+  try { return realRmSync(...args); } finally { fs.readdirSync = stubbed; }
+};
 for (const name of ['readdirSync', 'opendirSync', 'globSync']) {
   fs[name] = (...args) => { record(name, args); return []; };
 }
