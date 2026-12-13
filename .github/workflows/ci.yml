@@ -19,8 +19,11 @@ permissions:
 jobs:
   ownership:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       - name: product owns its CI contract
         shell: bash
         run: |
@@ -36,6 +39,48 @@ jobs:
             echo '外部actionは40桁のcommit SHAへ固定してください。' >&2
             exit 1
           fi
+
+  # PR だけ、変更に関係する試験を testgate で先に回す。全環境の最終試験は下の full が担う。
+  affected-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: check if code changed
+        id: diff
+        shell: bash
+        run: |
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          if echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs/assets-only change; skipping install and tests."
+          fi
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        if: steps.diff.outputs.code == 'true'
+        with:
+          node-version: '22.13.0'
+          package-manager-cache: false
+      - name: install dependencies
+        if: steps.diff.outputs.code == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: run affected tests via testgate
+        if: steps.diff.outputs.code == 'true'
+        shell: bash
+        run: |
+          # testgate v0.3.37 をワークツリーの外へ取得する（リポ内に置くと未追跡ファイルとして差分を汚す）。
+          rm -rf "${{ runner.temp }}/testgate"
+          git init -q "${{ runner.temp }}/testgate"
+          git -C "${{ runner.temp }}/testgate" fetch -q --depth 1 https://github.com/kitepon/testgate.git a847b74301bb1324c9c64739795113c3f3637a1d
+          git -C "${{ runner.temp }}/testgate" checkout -q FETCH_HEAD
+          node "${{ runner.temp }}/testgate/bin/testgate.mjs" run \
+            --base "origin/${{ github.base_ref }}" \
+            -- node --test test/
+          tail -n 1 "${XDG_STATE_HOME:-$HOME/.local/state}/testgate/log.jsonl" || true
 
   full:
     # 製品側の検証契約を dotagents の将来変更から独立させる。
