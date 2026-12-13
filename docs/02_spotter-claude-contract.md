@@ -11,7 +11,7 @@ dashboardの`GET /devices/<id>/experiments/`は、package同梱の比較結果�
 対応試験は`test/dashboard-experiments.test.mjs`。運用詳細は
 [`11_dashboard-operations.md`](11_dashboard-operations.md)を参照する。
 
-`npm test`は短い一時ホームでNodeのtest runnerを実行する。子processの環境は許可した名前だけで作り、
+`npm test`は既定でtestgateの差分連動（`origin/main`基準、`node --test test/`）、`TESTGATE_FULL=1`・ファイル引数・testgate無しでは下記の全試験ランナーへ戻る（`scripts/test.mjs`）。`npm run test:full`は常に全試験で、短い一時ホームでNodeのtest runnerを実行する。子processの環境は許可した名前だけで作り、
 呼び手の認証変数や、道具の設定・状態の置き場を指す変数（`CODEX_HOME`、`GROK_HOME`、`XDG_CONFIG_HOME`など）を
 渡さない。HOME / USERPROFILE（Windowsは`APPDATA` / `LOCALAPPDATA`も）を同じ一時ホームへ向け、PATHの先頭へ
 `claude`・`codex`・`grok`・`cursor-agent`・`cursor`の代役（何も起動せず127で終わる）を置く。
