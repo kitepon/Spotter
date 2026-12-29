@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "mode": "narrowed",
+  "tests": [
+    "test/install.test.mjs",
+    "test/doctor.test.mjs",
+    "test/daemon.test.mjs",
+    "test/daemon-cwd.test.mjs",
+    "test/daemon-log-diagnostics.test.mjs",
+    "test/hooks.test.mjs",
+    "test/codex-hook-cmd.test.mjs",
+    "test/cursor-hook-cmd.test.mjs",
+    "test/transport.test.mjs",
+    "test/jev-backend.test.mjs",
+    "test/runtime-error-store.test.mjs"
+  ]
+}
