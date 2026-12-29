@@ -24,6 +24,9 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 
+// darwin だけの絞り込みを、どのOSでも確かめるための差し替え。
+if (process.env.SPOTTER_TEST_PLATFORM) Object.defineProperty(process, 'platform', { value: process.env.SPOTTER_TEST_PLATFORM });
+
 const logPath = process.env.SPOTTER_TEST_CALL_LOG;
 if (!logPath) throw new Error('SPOTTER_TEST_CALL_LOG is required');
 const appendFileSync = fs.appendFileSync;
@@ -112,7 +115,7 @@ function withRepository(body) {
 function runRecorded(repo, args, { cwd = repo.repository, callerEnv = {} } = {}) {
   const result = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(repo.base, 'preload.mjs')).href, repo.runner, ...args], {
     cwd,
-    env: { ...process.env, TESTGATE_FULL: '1', ...callerEnv, SPOTTER_TEST_CALL_LOG: repo.log },
+    env: { ...process.env, TESTGATE_FULL: '1', PRODUCT_CI_MACOS_FULL: '1', ...callerEnv, SPOTTER_TEST_CALL_LOG: repo.log },
     encoding: 'utf8',
   });
   const calls = existsSync(repo.log)
@@ -234,6 +237,30 @@ for (const [label, args, expected] of [
   }));
 }
 
+// 絞り込みの対象は、ランナーが darwin で node --test へ渡したパスから読む。
+function startedFiles(repo, platform, args = [], callerEnv = {}) {
+  rmSync(repo.log, { force: true });
+  rmSync(repo.home, { recursive: true, force: true });
+  const { status, stderr, calls } = runRecorded(repo, args, {
+    callerEnv: { PRODUCT_CI_MACOS_FULL: '', SPOTTER_TEST_PLATFORM: platform, ...callerEnv },
+  });
+  assert.equal(status, 0, stderr);
+  return calls.at(-1).args[1].slice(1);
+}
+
+test('darwin では引数なしと --full の時だけ macOS の試験へ絞り、一覧の試験はすべて実在する', () => withRepository((repo) => {
+  const files = startedFiles(repo, 'darwin');
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const relative = path.relative(repo.repository, file);
+    assert.equal(existsSync(path.join(sourceRoot, relative)), true, `${relative} が無い`);
+  }
+  assert.deepEqual(startedFiles(repo, 'darwin', ['--full']), files);
+  assert.deepEqual(startedFiles(repo, 'darwin', ['test/sample.test.mjs']), [repo.sample]);
+  assert.deepEqual(startedFiles(repo, 'darwin', [], { PRODUCT_CI_MACOS_FULL: '1' }), []);
+  for (const platform of ['linux', 'win32']) assert.deepEqual(startedFiles(repo, platform, ['--full']), []);
+}));
+
 // 呼び手の席が持っている物に似せた名前と値。どれも試験へ届いてはいけない。
 function operationalDummies(directory) {
   return {
@@ -284,7 +311,8 @@ test('試験へ渡す環境は一覧の名前だけで、呼び手の鍵・ト�
 
 // ここからは本物の node --test を起こす。探す範囲は一時フォルダの小さなリポジトリだけ。
 function runReal(repo, args, { cwd = repo.repository, callerEnv = process.env } = {}) {
-  const result = spawnSync(process.execPath, [repo.runner, ...args], { cwd, env: callerEnv, encoding: 'utf8' });
+  const env = { ...callerEnv, PRODUCT_CI_MACOS_FULL: '1' };
+  const result = spawnSync(process.execPath, [repo.runner, ...args], { cwd, env, encoding: 'utf8' });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 }
 

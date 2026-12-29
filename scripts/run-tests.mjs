@@ -67,15 +67,33 @@ function checkedArguments(argumentsGiven) {
   return checked;
 }
 
+// macOS の CI ランナーは iOS の build と共有の1台なので、darwin では macOS の挙動に依る試験だけを走らせる。
+// 全試験は Linux が持つ。darwin で全件を走らせる時は PRODUCT_CI_MACOS_FULL=1。ファイルの名指しは絞らない。
+const MACOS_TESTS = [
+  'test/cli.test.mjs',
+  'test/install.test.mjs',
+  'test/doctor.test.mjs',
+  'test/daemon.test.mjs',
+  'test/daemon-cwd.test.mjs',
+  'test/daemon-log-diagnostics.test.mjs',
+  'test/hooks.test.mjs',
+  'test/codex-hook-cmd.test.mjs',
+  'test/cursor-hook-cmd.test.mjs',
+  'test/transport.test.mjs',
+  'test/jev-backend.test.mjs',
+  'test/runtime-error-store.test.mjs',
+];
+
 // 既定（引数なし）は testgate の差分連動。--full か TESTGATE_FULL=1、試験ファイルの明示、testgate が無い環境では全試験へ戻る。
 const full = process.env.TESTGATE_FULL === '1' || process.argv.includes('--full');
 const testArguments = checkedArguments(process.argv.slice(2).filter((argument) => argument !== '--full'));
 const TESTGATE = process.env.TESTGATE_BIN || '/srv/bellteam/shared/tools/testgate/current/bin/testgate.mjs';
-const useGate = !full && testArguments.length === 0 && existsSync(TESTGATE);
+const macosOnly = process.platform === 'darwin' && process.env.PRODUCT_CI_MACOS_FULL !== '1' && testArguments.length === 0;
+const useGate = !macosOnly && !full && testArguments.length === 0 && existsSync(TESTGATE);
 // shortcut: testgate は `node --test` しか試験コマンドと認識しない。認識が広がったら全試験側と同じ入口へ統一する。
 const command = useGate
   ? [TESTGATE, 'run', '--base', process.env.TESTGATE_BASE || 'origin/main', '--', process.execPath, '--test', 'test/*.test.mjs']
-  : ['--test', ...testArguments];
+  : ['--test', ...(macosOnly ? MACOS_TESTS.map((file) => join(repositoryRoot, file)) : testArguments)];
 
 // 試験へ渡す環境は、この一覧の名前だけで作る。呼び手の環境をそのまま渡さない。
 // 鍵やトークン、ハーネスやほかの道具の設定・状態の置き場（CODEX_HOME、GROK_HOME、XDG_CONFIG_HOME、

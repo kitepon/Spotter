@@ -40,6 +40,8 @@ test('Markdown-only変更は製品所有の文書gateを必ず実行する', asy
     /"macos-native","linux-workstation","windows-native"/u,
   );
   assert.match(caller, /options:\s+\[all, macos-native, linux-workstation, windows-native\]/u);
+  assert.match(caller, /macos-full:\s+\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.macos_full \}\}/u);
+  assert.match(reusable, /PRODUCT_CI_MACOS_FULL:\s+\$\{\{ inputs\.macos-full && '1' \|\| '' \}\}/u);
   assert.doesNotMatch(`${caller}\n${reusable}`, /linux-server/u);
   assert.doesNotMatch(`${caller}\n${reusable}`, /linux-native|wsl2/u);
   const packedVerifier = await readFile(

@@ -22,6 +22,11 @@ on:
         required: false
         default: all
         type: string
+      macos-full:
+        description: macos-native でも全試験を走らせる
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -127,6 +132,8 @@ jobs:
       - name: product full test
         if: matrix.environment != 'windows-native'
         shell: bash
+        env:
+          PRODUCT_CI_MACOS_FULL: ${{ inputs.macos-full && '1' || '' }}
         run: ${{ inputs.full-command }}
       - name: product full test
         if: matrix.environment == 'windows-native'
