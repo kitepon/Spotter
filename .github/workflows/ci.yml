@@ -12,6 +12,10 @@ on:
         type: choice
         default: all
         options: [all, macos-native, linux-workstation, windows-native]
+      macos_full:
+        description: macos-native でも全試験を走らせる
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -122,6 +126,7 @@ jobs:
     uses: ./.github/workflows/product-full-ci.yml
     with:
       environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'all' }}
+      macos-full: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_full }}
       dependency-command: npm ci --no-audit --no-fund
       documentation-command: npm ci --ignore-scripts --no-audit --no-fund && npm run verify:docs
       full-command: >-
