@@ -43,6 +43,16 @@ jobs:
             echo '外部actionは40桁のcommit SHAへ固定してください。' >&2
             exit 1
           fi
+      # classify から受付の検査を外す変更も、ここで落ちる。
+      - name: macOS intake gate wiring
+        shell: bash
+        run: |
+          gate="${{ runner.temp }}/testgate"
+          rm -rf "$gate"
+          git init -q "$gate"
+          git -C "$gate" fetch -q --depth 1 https://github.com/kitepon/testgate.git 112c18568e6e62f8d1cdf4405dbaadb6d2b1d93e
+          git -C "$gate" checkout -q FETCH_HEAD
+          node "$gate/bin/testgate.mjs" check-mac-scope --workflows-only --gha-annotations
 
   # PR だけ、変更に関係する試験を testgate で先に回す。全環境の最終試験は下の full が担う。
   affected-tests:
@@ -126,7 +136,7 @@ jobs:
     uses: ./.github/workflows/product-full-ci.yml
     with:
       environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'all' }}
-      macos-full: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_full }}
+      macos_full: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_full }}
       dependency-command: npm ci --no-audit --no-fund
       documentation-command: npm ci --ignore-scripts --no-audit --no-fund && npm run verify:docs
       full-command: >-

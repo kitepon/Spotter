@@ -1,5 +1,5 @@
 // self-hosted runnerでも、実運用の認証・設定・状態をテストへ持ち込まない。
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -68,21 +68,15 @@ function checkedArguments(argumentsGiven) {
 }
 
 // macOS の CI ランナーは iOS の build と共有の1台なので、darwin では macOS の挙動に依る試験だけを走らせる。
-// 全試験は Linux が持つ。darwin で全件を走らせる時は PRODUCT_CI_MACOS_FULL=1。ファイルの名指しは絞らない。
-const MACOS_TESTS = [
-  'test/cli.test.mjs',
-  'test/install.test.mjs',
-  'test/doctor.test.mjs',
-  'test/daemon.test.mjs',
-  'test/daemon-cwd.test.mjs',
-  'test/daemon-log-diagnostics.test.mjs',
-  'test/hooks.test.mjs',
-  'test/codex-hook-cmd.test.mjs',
-  'test/cursor-hook-cmd.test.mjs',
-  'test/transport.test.mjs',
-  'test/jev-backend.test.mjs',
-  'test/runtime-error-store.test.mjs',
-];
+// 一覧の正本は .testgate-mac.json（CI の受付が検査し、PRODUCT_CI_MAC_SCOPE_JSON で渡す）。全試験は Linux が持つ。
+// darwin で全件を走らせる時は PRODUCT_CI_MACOS_FULL=1。ファイルの名指しは絞らない。
+function macosTests() {
+  const { mode, tests } = JSON.parse(process.env.PRODUCT_CI_MAC_SCOPE_JSON
+    || readFileSync(join(repositoryRoot, '.testgate-mac.json'), 'utf8'));
+  // 空の一覧を node --test へ渡すと全件になる。黙って広げず、ここで断る。
+  if (mode !== 'narrowed' || !tests?.length) refuse('macOS の試験一覧がありません（.testgate-mac.json の mode は narrowed、tests は1件以上）。');
+  return tests.map((file) => join(repositoryRoot, file));
+}
 
 // 既定（引数なし）は testgate の差分連動。--full か TESTGATE_FULL=1、試験ファイルの明示、testgate が無い環境では全試験へ戻る。
 const full = process.env.TESTGATE_FULL === '1' || process.argv.includes('--full');
@@ -93,13 +87,13 @@ const useGate = !macosOnly && !full && testArguments.length === 0 && existsSync(
 // shortcut: testgate は `node --test` しか試験コマンドと認識しない。認識が広がったら全試験側と同じ入口へ統一する。
 const command = useGate
   ? [TESTGATE, 'run', '--base', process.env.TESTGATE_BASE || 'origin/main', '--', process.execPath, '--test', 'test/*.test.mjs']
-  : ['--test', ...(macosOnly ? MACOS_TESTS.map((file) => join(repositoryRoot, file)) : testArguments)];
+  : ['--test', ...(macosOnly ? macosTests() : testArguments)];
 
 // 試験へ渡す環境は、この一覧の名前だけで作る。呼び手の環境をそのまま渡さない。
 // 鍵やトークン、ハーネスやほかの道具の設定・状態の置き場（CODEX_HOME、GROK_HOME、XDG_CONFIG_HOME、
 // GH_CONFIG_DIR、GIT_CONFIG_GLOBAL など）は一覧に無いので、試験からは一時 home の下の既定の場所だけが見える。
 const PASSED_THROUGH = new Set([
-  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS',
+  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS', 'PRODUCT_CI_MAC_SCOPE_JSON',
   // Windowsがprocessの起動に使う名前。
   'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'TEMP', 'TMP', 'OS',
   'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS',

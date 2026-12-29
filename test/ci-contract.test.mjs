@@ -39,9 +39,11 @@ test('Markdown-only変更は製品所有の文書gateを必ず実行する', asy
     reusable,
     /"macos-native","linux-workstation","windows-native"/u,
   );
+  assert.match(reusable, /macos:\n    needs: \[classify, linux\]/u);
+  assert.equal([...`${caller}\n${reusable}`.matchAll(/check-mac-scope/gu)].length, 2);
   assert.match(caller, /options:\s+\[all, macos-native, linux-workstation, windows-native\]/u);
-  assert.match(caller, /macos-full:\s+\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.macos_full \}\}/u);
-  assert.match(reusable, /PRODUCT_CI_MACOS_FULL:\s+\$\{\{ inputs\.macos-full && '1' \|\| '' \}\}/u);
+  assert.match(caller, /macos_full:\s+\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.macos_full \}\}/u);
+  assert.match(reusable, /PRODUCT_CI_MACOS_FULL:\s+\$\{\{ inputs\.macos_full && '1' \|\| '' \}\}/u);
   assert.doesNotMatch(`${caller}\n${reusable}`, /linux-server/u);
   assert.doesNotMatch(`${caller}\n${reusable}`, /linux-native|wsl2/u);
   const packedVerifier = await readFile(
@@ -58,12 +60,10 @@ test('windows-nativeの全commandはPowerShell 7だけで実行する', async ()
     path.join(repoRoot, '.github/workflows/product-full-ci.yml'),
     'utf8',
   );
-  const windowsSteps = [...reusable.matchAll(
-    /if:\s+[^\n]*matrix\.environment == 'windows-native'[\s\S]*?(?=\n      - name:|$)/gu,
-  )];
+  const windowsJob = /\n  windows:\n[\s\S]*?(?=\n  [#a-z])/u.exec(reusable)[0];
 
-  assert.equal(windowsSteps.length, 3);
-  for (const step of windowsSteps) assert.match(step[0], /shell:\s+pwsh/u);
+  assert.match(windowsJob, /runs-on: \[self-hosted, factory, windows-native\]/u);
+  assert.deepEqual([...windowsJob.matchAll(/shell:\s+(\S+)/gu)].map((match) => match[1]), ['pwsh', 'pwsh', 'pwsh']);
   assert.doesNotMatch(reusable, /(?:bash|cmd|powershell)(?:\.exe)?[^\n]*\{0\}/iu);
 });
 

@@ -242,20 +242,22 @@ function startedFiles(repo, platform, args = [], callerEnv = {}) {
   rmSync(repo.log, { force: true });
   rmSync(repo.home, { recursive: true, force: true });
   const { status, stderr, calls } = runRecorded(repo, args, {
-    callerEnv: { PRODUCT_CI_MACOS_FULL: '', SPOTTER_TEST_PLATFORM: platform, ...callerEnv },
+    callerEnv: { PRODUCT_CI_MACOS_FULL: '', PRODUCT_CI_MAC_SCOPE_JSON: '', SPOTTER_TEST_PLATFORM: platform, ...callerEnv },
   });
   assert.equal(status, 0, stderr);
   return calls.at(-1).args[1].slice(1);
 }
 
-test('darwin では引数なしと --full の時だけ macOS の試験へ絞り、一覧の試験はすべて実在する', () => withRepository((repo) => {
-  const files = startedFiles(repo, 'darwin');
-  assert.ok(files.length > 0);
-  for (const file of files) {
-    const relative = path.relative(repo.repository, file);
-    assert.equal(existsSync(path.join(sourceRoot, relative)), true, `${relative} が無い`);
-  }
-  assert.deepEqual(startedFiles(repo, 'darwin', ['--full']), files);
+test('darwin では引数なしと --full の時だけ .testgate-mac.json の一覧へ絞り、一覧の試験はすべて実在する', () => withRepository((repo) => {
+  const manifest = readFileSync(path.join(sourceRoot, '.testgate-mac.json'), 'utf8');
+  writeFileSync(path.join(repo.repository, '.testgate-mac.json'), manifest);
+  const { tests } = JSON.parse(manifest);
+  for (const file of tests) assert.equal(existsSync(path.join(sourceRoot, file)), true, `${file} が無い`);
+  const listed = tests.map((file) => path.join(repo.repository, file));
+  assert.deepEqual(startedFiles(repo, 'darwin'), listed);
+  assert.deepEqual(startedFiles(repo, 'darwin', ['--full']), listed);
+  const scope = JSON.stringify({ mode: 'narrowed', tests: ['test/sample.test.mjs'] });
+  assert.deepEqual(startedFiles(repo, 'darwin', [], { PRODUCT_CI_MAC_SCOPE_JSON: scope }), [repo.sample]);
   assert.deepEqual(startedFiles(repo, 'darwin', ['test/sample.test.mjs']), [repo.sample]);
   assert.deepEqual(startedFiles(repo, 'darwin', [], { PRODUCT_CI_MACOS_FULL: '1' }), []);
   for (const platform of ['linux', 'win32']) assert.deepEqual(startedFiles(repo, platform, ['--full']), []);
@@ -284,7 +286,7 @@ function operationalDummies(directory) {
   };
 }
 const ALLOWED_NAMES = new Set([
-  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS', 'HOME', 'USERPROFILE', 'TESTGATE_LOG',
+  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'NODE_OPTIONS', 'PRODUCT_CI_MAC_SCOPE_JSON', 'HOME', 'USERPROFILE', 'TESTGATE_LOG',
   'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'TEMP', 'TMP', 'OS',
   'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS',
   'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA', 'COMMONPROGRAMFILES', 'APPDATA', 'LOCALAPPDATA',
