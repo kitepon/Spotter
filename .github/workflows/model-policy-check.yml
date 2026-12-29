@@ -30,10 +30,11 @@ jobs:
           import { readFile } from 'node:fs/promises';
           const artifact = JSON.parse(await readFile('model-policy-check.json', 'utf8'));
           console.log(`status=${artifact.status}`);
-          console.log(`family=${artifact.detectedFamily.version}`);
+          const candidates = artifact.candidates.map(({ model }) => model).join(', ');
+          console.log(`candidates=${candidates}`);
           await import('node:fs/promises').then(({ appendFile }) => appendFile(
             process.env.GITHUB_OUTPUT,
-            `status=${artifact.status}\nfamily=${artifact.detectedFamily.version}\n`,
+            `status=${artifact.status}\ncandidates=${candidates}\n`,
           ));
           EOF
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -45,19 +46,19 @@ jobs:
         if: steps.check.outputs.status == 'update-available'
         env:
           GH_TOKEN: ${{ github.token }}
-          ISSUE_TITLE: 'Evaluate Codex auditor model family ${{ steps.check.outputs.family }}'
+          ISSUE_TITLE: 'Evaluate Codex auditor models ${{ steps.check.outputs.candidates }}'
         run: |
-          if gh issue list --state all --search "$ISSUE_TITLE in:title" --json title --jq '.[] | select(.title == env.ISSUE_TITLE) | .title' | grep -qx "$ISSUE_TITLE"; then
+          if [[ "$(gh issue list --state all --limit 200 --json title --jq 'any(.[]; .title == env.ISSUE_TITLE)')" == true ]]; then
             exit 0
           fi
           node --input-type=module <<'EOF' > issue-body.md
           import { readFile } from 'node:fs/promises';
           const artifact = JSON.parse(await readFile('model-policy-check.json', 'utf8'));
-          console.log('公式ソースで評価候補の新しい完全3種 family を検知しました。');
+          console.log('公式ソースで、policyより新しい評価候補modelを検知しました。');
           console.log('');
           console.log(`- Sources: ${artifact.sources.join(', ')}`);
           console.log(`- 現在 policy: ${artifact.policy.production} (version ${artifact.policy.version})`);
-          console.log(`- 新 family: ${artifact.detectedFamily.models.join(', ')}`);
+          console.log(`- 評価候補: ${artifact.candidates.map(({ model }) => model).join(', ')}`);
           console.log('');
           console.log('同じ fixture で Luna low / Terra low を比較し、品質不足時のみ Terra medium を評価してください。');
           console.log('この workflow は policy の書換え・production の自動昇格・model 呼出を行いません。');
