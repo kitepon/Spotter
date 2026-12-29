@@ -2,6 +2,7 @@
   "version": 1,
   "mode": "narrowed",
   "tests": [
+    "test/judgment.test.mjs",
     "test/install.test.mjs",
     "test/doctor.test.mjs",
     "test/daemon.test.mjs",
