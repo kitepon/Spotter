@@ -26,11 +26,26 @@
 | --- | --- | --- | --- | --- | --- |
 | hook event | 各 hook process の `appendHookEventSafe` → `appendHookEvent`（→ `rotateHookEvents`） | `<project>/.spotter/hook-events.jsonl`、世代 `.1`、回転中だけ `.lock` | `summarizeHookEvents`（現行 file だけ。`firstTimestamp`、`previousGeneration` を付ける） | `spotter diagnostics` の hook-events 行と note | append 失敗は stderr に出すだけで hook は失敗させない（その event は残らない）。回転の失敗・競合は上限超過のまま残るだけで event は失われない。`.lock` が残っても 10 秒後に次の回転が消す |
 | daemon ログ | daemon（`daemon-cmd.mjs` の `log`、致命時は同期 append） | `~/.spotter/logs/daemon-<session>.log` | `summarizeDaemonLogs`（logs 直下の全 `daemon-*.log`） | `spotter diagnostics` の daemon 要約 | 異常終了でも致命エラー行は残る。回収（`pruneDaemonLogs`）の失敗は `failed` 件数として daemon ログに 1 行残り、daemon 起動は失敗させない |
+| 監査失敗の登録経路 | `codex-cli-backend` が非ゼロ終了に `diagnostics.accessFailure`（通信失敗・5xx だけなら true）を付け、daemon と Codex hook が `reportAuditorFailure` を呼ぶ | 到達できない失敗は `auditor-availability-v1.json` の backend ごとの連続、それ以外は `runtime-errors-v1.json` | `auditorFailureLane`（`auditor-outcome.mjs`、import なし）。状態遷移は下の 2-0 | `runtime-error-store` | 連続の記録に失敗しても hook の応答は変えない |
 | 実行時エラー | hook / daemon の observer → `runtime-error-store` | `~/.spotter/runtime-errors-v1.json` | `runtime-error-reporter`（報告 cursor と ACK で管理。送信の署名は認証仲介へ頼み、署名 command は `auth sign`（main-server）か、main-server へ ssh する固定 command（他 3 台）） | BugHub、`spotter diagnostics runtime-errors` | 未 ACK の記録は cursor より後ろに残り、次回に再送（本表の対象外） |
 | daemon の pid / socket | `startDaemon` | `~/.spotter/runtime/session-<id>.pid`、socket | status、起動時の孤児掃除 | `spotter status` | 異常終了では pid が残り、次の daemon 起動が掃除する |
 | codex-cli 一時 dir | `codex-cli-backend` | OS の一時 dir（`spotter-codex-cli-*`） | 呼出し内だけ | なし | 正常な呼出しは finally で `rm -r`。強制終了（kill、電源断）では残る。Spotter は次の呼出しでも掃除しないので、回収は OS の再起動や一時領域の掃除に依存し、Windows の `%TEMP%` は自動では消えない。実測は 3 端末（main-server・rabbit・local）で 0 件、fox と macbook は未測定 |
 | Jev 認証 | 利用者（`jev.op.env` に参照を書く）。キーの正本は 1Password | `~/.spotter/jev.op.env`（`TYPESAFE_API_KEY=op://<保管庫ID>/<項目ID>/credential`） | `resolveJevApiKey`: file を読み、`op://` なら `op read -n <参照>` を 1 回起こす（子の環境から `OP_*` を除く。1Password デスクトップ app の認証を使う。Mac は `/opt/homebrew/bin` と `/usr/local/bin` も PATH に足す。15 秒で打ち切る（Mac の実測は初回 4〜5 秒、以降 1.3 秒））。process ごとに memory cache（5 分） | Jev の HTTP 要求（`Authorization`）。診断・log・例外には書かない | 解決に失敗しても何も残らない。`E_JEV_CONFIG` で hook は監査せずに終わり、次の hook が再試行する（cache は失敗を覚えない） |
 | 評価 / tool 台帳 | evaluation store、tool-db refresh | `evaluation.db`、`tool-db*.json` | dashboard、監査 | dashboard、監査入力 | 台帳は現在の tool 集合に合わせて削る。実測 4 MB 以下 |
+
+### 2-0. 監査失敗の登録（backend ごとの状態 x event → 次の状態）
+
+| 状態 | event | 次の状態 / 登録 |
+| --- | --- | --- |
+| 連続なし | 到達できない失敗 | 連続あり（登録しない） |
+| 連続あり | 監査の完了 | 連続なし |
+| 連続あり | 30 分未満の到達できない失敗 | 連続あり |
+| 連続あり | 30 分以上の到達できない失敗 | 登録済み（`UNRECOVERED` を 1 回登録） |
+| 登録済み | 到達できない失敗 | 登録済み（2 件目は登録しない） |
+| 登録済み | 監査の完了 | 連続なし（記録は open のまま） |
+| どれでも | それ以外の失敗 | 変えない（`UNAVAILABLE` を毎回登録） |
+
+連続は file に残るので、再起動をまたいで続く。
 
 ### 2-1. 変更前（1.9.9）の保持
 - hook event: 回収なし（追記のみ）。fox で 37,267 行 / 7.4 MB、約 170 KB/日。要約は全文を読む。

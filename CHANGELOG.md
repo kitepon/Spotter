@@ -3,6 +3,10 @@
 各節はそのversion公開時点の変更記録であり、後続versionにより置換された仕様を含む。
 現行runtime契約は[`docs/00_overview.md`](https://github.com/kitepon/Spotter/blob/main/docs/00_overview.md)から辿る。
 
+## 1.9.18 — 2026-12-30
+
+- codex-cliが通信失敗やサーバー側の障害（5xx）で非ゼロ終了した時は、毎回`SPOTTER.AUDITOR.UNAVAILABLE`へ登録せず、他の到達できない失敗と同じく30分復帰しない時だけ`SPOTTER.AUDITOR.UNRECOVERED`へ登録する。引数誤り・panic・権限・容量の語が混じる終了と、signalで止まった終了は今までどおり毎回登録する。利用者向けの表示と記録の形は変えない。
+
 ## 1.9.17 — 2026-12-10
 
 - Windowsでcodexの起動ファイル（npm shim）を解決できず`E_WINDOWS_CLI_SHIM_UNRESOLVED`になった時、hook eventへ止まった段階（`causeShimReason`）と、shimの読取り失敗のfsコード（`causeShimFsCode`、`EBUSY`など）を固定の語で残す。fox実機で、codexが一度も動かない解決失敗が2回ずつ2束（計4件）出たが原因が記録に残らなかったため。失敗時の動作・判定・登録の扱いは変えない。

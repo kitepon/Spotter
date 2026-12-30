@@ -13,10 +13,12 @@ import {
   createCodexCliAuditorBackend as createCodexCliAuditorBackendImpl,
   isCodexAuthFailure,
   describeCodexExit,
+  isCodexAccessFailure,
   isCodexModelUnavailableFailure,
   isCodexUsageLimitFailure,
   parseCodexTurnUsageLine,
 } from '../src/core/codex-cli-backend.mjs';
+import { reportAuditorFailure } from '../src/core/auditor-outcome.mjs';
 import {
   buildWindowsCompatibleInvocation,
   npmShimEntryPath,
@@ -470,6 +472,42 @@ test('createCodexCliAuditorBackend: spawn failure is a structured error', async 
       && err.stage === 'user_input'
       && err.diagnostics.modelSelection.effectiveModel === 'gpt-5.6-terra'
   );
+});
+
+test('isCodexAccessFailure: only an exit that reports the backend unreachable or failing', () => {
+  const at = (stderr, exitCode = 1) => isCodexAccessFailure({ exitCode, stdout: '', stderr });
+  assert.equal(at('stream disconnected: error sending request'), true);
+  assert.equal(at('503 Service Unavailable'), true);
+  for (const local of ['unexpected argument', 'panicked at', 'permission denied', 'no space left']) {
+    assert.equal(at(`error sending request; ${local}`), false, local);
+  }
+  assert.equal(at('429 Too Many Requests'), false);
+  assert.equal(at('400 Bad Request'), false);
+  assert.equal(at('error sending request', null), false);
+  assert.equal(isCodexAccessFailure(undefined), false);
+});
+
+test('a network exit from the real backend reaches the recovery lane', async () => {
+  const spawnFn = () => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => {};
+    queueMicrotask(() => {
+      child.stdout.write('{"type":"error","message":"error sending request for url"}\n');
+      child.emit('close', 1);
+    });
+    return child;
+  };
+  const backend = createCodexCliAuditorBackend({ catalog, projectRoot: '/repo', spawnFn });
+  const error = await backend.judge({ stage: 'user_input', userInput: 'x' }).then(() => null, (err) => err);
+  assert.equal(error?.code, 'E_CODEX_CLI_EXIT');
+  const availability = [];
+  await reportAuditorFailure(error, {
+    runtimeErrorObserver: async () => assert.fail('registered immediately'),
+    auditorAvailabilityObserver: async (input) => { availability.push(input); },
+  });
+  assert.deepEqual(availability, [{ outcome: 'failure', backend: 'codex-cli' }]);
 });
 
 test('createCodexCliAuditorBackend: non-zero exit is a structured error with bounded stderr', async () => {

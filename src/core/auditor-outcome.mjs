@@ -20,6 +20,7 @@ export function auditorFailureLane(error) {
   if (AUDITOR_BACKEND_ACCESS_CODES.has(code)) return 'on_unrecovered';
   const status = error?.diagnostics?.status;
   if (code === 'E_JEV_HTTP' && Number.isSafeInteger(status) && status >= 500) return 'on_unrecovered';
+  if (code === 'E_CODEX_CLI_EXIT' && error?.diagnostics?.accessFailure === true) return 'on_unrecovered';
   return 'immediate';
 }
 
