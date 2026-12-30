@@ -107,6 +107,11 @@ test('auditorFailureLane: backend access failures wait for recovery, everything 
   ]) {
     assert.equal(auditorFailureLane({ code }), 'immediate', code);
   }
+  // codex-cli has no network code: the backend supplies the fact with its generic exit.
+  const exit = (diagnostics) => auditorFailureLane({ code: 'E_CODEX_CLI_EXIT', diagnostics });
+  assert.equal(exit({ accessFailure: true }), 'on_unrecovered');
+  assert.equal(exit({ accessFailure: false }), 'immediate');
+  assert.equal(exit(undefined), 'immediate');
   assert.equal(auditorFailureLane(new Error('no code')), 'immediate');
   assert.equal(auditorFailureLane(null), 'immediate');
 });

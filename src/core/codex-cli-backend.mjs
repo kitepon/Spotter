@@ -101,10 +101,26 @@ const CODEX_EXIT_LABELS = [
   ['panic', ['panicked at']],
 ];
 
+const codexExitText = (diagnostics) => `${diagnostics.stdout ?? ''}\n${diagnostics.stderr ?? ''}`.toLowerCase();
+const matchedCodexExitLabels = (text) => CODEX_EXIT_LABELS
+  .filter(([, markers]) => markers.some((m) => text.includes(m))).map(([label]) => label);
+
+const CODEX_ACCESS_LABELS = ['network', 'http_5xx'];
+const CODEX_LOCAL_LABELS = ['cli_usage', 'panic', 'permission', 'disk'];
+
+// A non-zero exit that only says the backend could not be reached or served. A codex killed by a
+// signal has no exit code and is never one, whatever its output quotes.
+export function isCodexAccessFailure(diagnostics) {
+  if (!diagnostics || !Number.isInteger(diagnostics.exitCode)) return false;
+  const labels = matchedCodexExitLabels(codexExitText(diagnostics));
+  return labels.some((label) => CODEX_ACCESS_LABELS.includes(label))
+    && !labels.some((label) => CODEX_LOCAL_LABELS.includes(label));
+}
+
 export function describeCodexExit(diagnostics) {
   if (!diagnostics || !Number.isInteger(diagnostics.exitCode)) return null;
-  const text = `${diagnostics.stdout ?? ''}\n${diagnostics.stderr ?? ''}`.toLowerCase();
-  const labels = CODEX_EXIT_LABELS.filter(([, markers]) => markers.some((m) => text.includes(m))).map(([label]) => label);
+  const text = codexExitText(diagnostics);
+  const labels = matchedCodexExitLabels(text);
   // network_kinds says which network failure matched; it is added only when `network` did.
   const kinds = CODEX_NETWORK_KINDS.filter(([, markers]) => markers.some((m) => text.includes(m))).map(([kind]) => kind);
   const kindsField = kinds.length > 0 ? ` network_kinds=${kinds.join(',')}` : '';
@@ -542,7 +558,7 @@ async function runCodexExec({
           reject(new AuditorBackendError('E_CODEX_CLI_EXIT', `codex-cli exited with code ${code}`, {
             backend: 'codex-cli',
             stage,
-            diagnostics: diag,
+            diagnostics: { ...diag, accessFailure: isCodexAccessFailure(diag) },
           }));
           return;
         }

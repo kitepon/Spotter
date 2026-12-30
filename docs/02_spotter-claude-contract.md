@@ -356,7 +356,8 @@ existing Claude-facing `{pass, missing_tools, reason?}` shape.
 - Auditor failures register through two lanes. A failure to reach or be served by the external
   backend (`E_JEV_NETWORK`, `E_JEV_TIMEOUT`, `E_JEV_AUTH`, `E_JEV_USAGE_LIMIT`, `E_JEV_HTTP` with
   status 500 or above, `E_CODEX_CLI_TIMEOUT`, `E_CODEX_CLI_AUTH`, `E_CODEX_CLI_USAGE_LIMIT`,
-  `E_HAIKU_TIMEOUT`) is a handled condition: the fixed notice is shown, the parent turn and the
+  `E_HAIKU_TIMEOUT`, and an `E_CODEX_CLI_EXIT` whose output reports only an unreachable or failing
+  backend) is a handled condition: the fixed notice is shown, the parent turn and the
   user's input are kept, no other backend is tried, and the next audit runs normally. One such
   failure stays in the hook-event and daemon logs and opens a per-backend streak in
   `auditor-availability-v1.json` beside the store. A completed audit by that backend ends the
@@ -366,6 +367,14 @@ existing Claude-facing `{pass, missing_tools, reason?}` shape.
   `SPOTTER.AUDITOR.UNAVAILABLE` on each occurrence. The lane decides only when to register. Neither
   record says whether the product or the environment is at fault, and both stay open until an
   operator resolves them.
+- codex-cli has no network code, so the backend marks its non-zero exit `accessFailure` when the
+  exit code is an integer, the output matches the `network` or `http_5xx` label and none of
+  `cli_usage`, `panic`, `permission`, `disk`. The labels are substring matches on stdout and stderr,
+  with two known limits: `certificate` is a bare word, so any exit that mentions a certificate is
+  deferred, not only TLS failures; and a one-off non-network failure that quotes a network word is
+  never registered if the next audit completes. The daemon log carries the exit labels. The direct
+  Codex hook event does not: a deferred exit there shows as the code without
+  `runtimeErrorRegistration`.
 - A Codex hook failure event for an immediate-lane failure carries `runtimeErrorRegistration`:
   `collected`, or the observer's fixed reason such as `store_unavailable`. A dropped registration
   therefore leaves a trace in `hook-events.jsonl`; the daemon logs the same value. The field is
