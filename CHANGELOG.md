@@ -3,6 +3,10 @@
 各節はそのversion公開時点の変更記録であり、後続versionにより置換された仕様を含む。
 現行runtime契約は[`docs/00_overview.md`](https://github.com/kitepon/Spotter/blob/main/docs/00_overview.md)から辿る。
 
+## 1.9.19 — 2027-01-01
+
+- codex-cli 0.180.0の利用上限の文（`You’ve hit your usage limit`、引用符がU+2019）を認識できず、`E_CODEX_CLI_EXIT`として毎回`SPOTTER.AUDITOR.UNAVAILABLE`へ登録していた。利用上限（`E_CODEX_CLI_USAGE_LIMIT`）として扱い、30分復帰しない時だけ`SPOTTER.AUDITOR.UNRECOVERED`へ登録する。利用者には利用上限の通知が出る。
+
 ## 1.9.18 — 2026-12-30
 
 - codex-cliが通信失敗やサーバー側の障害（5xx）で非ゼロ終了した時は、毎回`SPOTTER.AUDITOR.UNAVAILABLE`へ登録せず、他の到達できない失敗と同じく30分復帰しない時だけ`SPOTTER.AUDITOR.UNRECOVERED`へ登録する。引数誤り・panic・権限・容量の語が混じる終了と、signalで止まった終了は今までどおり毎回登録する。利用者向けの表示と記録の形は変えない。

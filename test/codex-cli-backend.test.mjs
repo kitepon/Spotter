@@ -582,7 +582,8 @@ test('createCodexCliAuditorBackend: usage exhaustion has a bounded actionable co
     child.stderr = new PassThrough();
     child.kill = () => {};
     queueMicrotask(() => {
-      child.stderr.write("You've hit your usage limit. Try again at 4:41 PM.");
+      // The exec --json shape codex-cli 0.180.0 emits on stdout.
+      child.stdout.write(JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again at 4:41 PM.' } }) + '\n');
       child.emit('close', 1);
     });
     return child;
@@ -600,6 +601,7 @@ test('createCodexCliAuditorBackend: usage exhaustion has a bounded actionable co
 test('isCodexUsageLimitFailure: matches observed Codex exhaustion, not generic rate errors', () => {
   assert.equal(isCodexUsageLimitFailure("You've hit your usage limit. Try again later."), true);
   assert.equal(isCodexUsageLimitFailure('You have hit your usage limit. Try again later.'), true);
+  assert.equal(isCodexUsageLimitFailure('You’ve hit your usage limit. Try again later.'), true);
   assert.equal(isCodexUsageLimitFailure('429 rate limit exceeded'), false);
   assert.equal(isCodexUsageLimitFailure(''), false);
   assert.equal(isCodexUsageLimitFailure(undefined), false);
