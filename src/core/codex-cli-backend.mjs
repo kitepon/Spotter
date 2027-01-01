@@ -70,7 +70,8 @@ export function isCodexAuthFailure(text) {
 
 export function isCodexUsageLimitFailure(text) {
   if (typeof text !== 'string' || text.length === 0) return false;
-  const haystack = text.toLowerCase();
+  // codex-cli 0.180.0 writes U+2019 in "You’ve"; earlier builds wrote an ASCII apostrophe.
+  const haystack = text.toLowerCase().replaceAll('’', "'");
   return CODEX_USAGE_LIMIT_FAILURE_MARKERS.some((marker) => haystack.includes(marker));
 }
 
