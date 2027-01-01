@@ -47,6 +47,39 @@
 
 連続は file に残るので、再起動をまたいで続く。
 
+### 2-0-1. codex-cli の非ゼロ終了の分類
+
+機能（`codex-cli-backend` が上から順に判定する）:
+
+```mermaid
+flowchart TD
+  exit[非ゼロ終了] --> auth{認証失敗の文}
+  auth -- あり --> A[E_CODEX_CLI_AUTH]
+  auth -- なし --> usage{利用上限の文}
+  usage -- あり --> U[E_CODEX_CLI_USAGE_LIMIT]
+  usage -- なし --> model{model 拒否の文}
+  model -- あり --> M[E_CODEX_CLI_MODEL_UNAVAILABLE]
+  model -- なし --> E[E_CODEX_CLI_EXIT]
+```
+
+データフロー:
+
+```mermaid
+flowchart LR
+  codex[codex exec の stdout / stderr] --> classify[codex-cli-backend の分類]
+  classify -- AuditorBackendError の code --> lane[auditorFailureLane]
+  classify -- code --> notice[利用者向けの固定通知]
+  lane --> store[runtime-error-store]
+```
+
+利用上限の文は U+2019 の引用符（`You’ve`）と ASCII の引用符のどちらでも認識する。登録の状態遷移は 2-0 の表のとおりで、`E_CODEX_CLI_USAGE_LIMIT` は「到達できない失敗」にあたる。
+
+| state | event | next state |
+| --- | --- | --- |
+| 連続なし | E_CODEX_CLI_USAGE_LIMIT | 連続あり |
+| 連続あり | 監査の完了 | 連続なし |
+| 連続あり | 30 分以上の E_CODEX_CLI_USAGE_LIMIT | 登録済み |
+
 ### 2-1. 変更前（1.9.9）の保持
 - hook event: 回収なし（追記のみ）。fox で 37,267 行 / 7.4 MB、約 170 KB/日。要約は全文を読む。
 - daemon ログ: 回収なし。fox で 364 file / 2.6 MB。診断は全 file を読む。
