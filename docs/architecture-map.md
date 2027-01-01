@@ -49,7 +49,7 @@
 
 ### 2-0-1. codex-cli の非ゼロ終了の分類
 
-機能（`codex-cli-backend` が上から順に判定する）:
+#### 分類の順（codex-cli-backend が上から判定する）
 
 ```mermaid
 flowchart TD
@@ -62,7 +62,7 @@ flowchart TD
   model -- なし --> E[E_CODEX_CLI_EXIT]
 ```
 
-データフロー:
+#### 分類結果の渡り先
 
 ```mermaid
 flowchart LR
@@ -71,6 +71,8 @@ flowchart LR
   classify -- code --> notice[利用者向けの固定通知]
   lane --> store[runtime-error-store]
 ```
+
+#### 利用上限の登録状態
 
 利用上限の文は U+2019 の引用符（`You’ve`）と ASCII の引用符のどちらでも認識する。登録の状態遷移は 2-0 の表のとおりで、`E_CODEX_CLI_USAGE_LIMIT` は「到達できない失敗」にあたる。
 
